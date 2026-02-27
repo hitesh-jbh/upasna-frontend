@@ -13,13 +13,8 @@ import {
 } from 'react-icons/fa';
 import { HiOutlineShoppingBag } from 'react-icons/hi';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios'; // Add axios import
+import axiosInstance from './api/axiosinstance';
 import '../assets/css/notification.css';
-
-// Create axios instance
-const api = axios.create({
-  baseURL: 'https://upasna.onrender.com/api',
-});
 
 const Notification = () => {
   const navigate = useNavigate();
@@ -41,75 +36,31 @@ const Notification = () => {
   const fetchNotifications = async () => {
     setLoading(true);
     try {
-      console.log('Fetching notifications...');
-      
-      // Try different notification endpoints
-      const endpoints = [
-        '/notifications',
-        '/user/notifications',
-        '/notifications/all',
-        '/messages'
-      ];
+      const response = await axiosInstance.get("/notification/user");
 
-      let notificationsData = null;
-
-      for (const endpoint of endpoints) {
-        try {
-          console.log(`Trying GET ${endpoint}`);
-          const response = await api.get(endpoint);
-          
-          if (response.data) {
-            if (Array.isArray(response.data)) {
-              notificationsData = response.data;
-              break;
-            } else if (response.data.notifications && Array.isArray(response.data.notifications)) {
-              notificationsData = response.data.notifications;
-              break;
-            } else if (response.data.data && Array.isArray(response.data.data)) {
-              notificationsData = response.data.data;
-              break;
-            }
-          }
-        } catch (err) {
-          console.log(`Endpoint ${endpoint} failed:`, err.message);
-        }
-      }
-
-      if (notificationsData && notificationsData.length > 0) {
-        // Map API data to your notification structure
-        const mappedNotifications = notificationsData.map((item, index) => ({
-          id: item.id || item._id || index + 1,
-          type: item.type || getNotificationType(item),
-          title: item.title || item.subject || 'Notification',
-          message: item.message || item.body || item.content || '',
-          time: formatTime(item.createdAt || item.timestamp || new Date()),
-          read: item.read || item.isRead || false,
-          icon: getNotificationIcon(item.type || getNotificationType(item))
+      if (response.data && Array.isArray(response.data.data)) {
+        const mapped = response.data.data.map((item) => ({
+          id: item.id,
+          type: item.type || "order",
+          title: item.title,
+          message: item.message,
+          time: formatTime(item.createdAt || new Date()),
+          read: item.read ?? item.isRead ?? false,
+          icon: getNotificationIcon(item.type || "order"),
         }));
-        setNotifications(mappedNotifications);
+
+        setNotifications(mapped);
         setError(null);
       } else {
-        // Use demo notifications if API fails
-        setNotifications(getDemoNotifications());
-        setError('Using demo notifications');
+        setNotifications([]);
       }
     } catch (err) {
-      console.error('Error fetching notifications:', err);
-      setNotifications(getDemoNotifications());
-      setError('Using demo notifications');
+      console.error("Error fetching notifications:", err);
+      setNotifications([]);
+      setError("Failed to load notifications");
     } finally {
       setLoading(false);
     }
-  };
-
-  // Helper function to determine notification type
-  const getNotificationType = (item) => {
-    if (item.title?.toLowerCase().includes('order')) return 'order';
-    if (item.title?.toLowerCase().includes('promo')) return 'promo';
-    if (item.title?.toLowerCase().includes('delivery')) return 'delivery';
-    if (item.title?.toLowerCase().includes('offer')) return 'offer';
-    if (item.title?.toLowerCase().includes('review')) return 'review';
-    return 'order';
   };
 
   // Helper function to get icon based on type
@@ -151,60 +102,12 @@ const Notification = () => {
     });
   };
 
-  // Demo notifications
-  const getDemoNotifications = () => {
-    return [
-      {
-        id: 1,
-        type: 'order',
-        title: 'Order Confirmed!',
-        message: 'Your order #ORD12345 has been confirmed and will be shipped soon.',
-        time: '2 minutes ago',
-        read: false,
-        icon: <HiOutlineShoppingBag className="notif-icon order-icon" />
-      },
-      {
-        id: 2,
-        type: 'promo',
-        title: 'Special Discount!',
-        message: 'Get 20% off on all products this weekend. Use code: WEEKEND20',
-        time: '1 hour ago',
-        read: false,
-        icon: <FaTag className="notif-icon promo-icon" />
-      },
-      {
-        id: 3,
-        type: 'delivery',
-        title: 'Out for Delivery',
-        message: 'Your order #ORD12344 is out for delivery and will arrive today.',
-        time: '3 hours ago',
-        read: true,
-        icon: <FaTruck className="notif-icon delivery-icon" />
-      },
-      {
-        id: 4,
-        type: 'offer',
-        title: 'Free Shipping',
-        message: 'Enjoy free shipping on orders above ₹499. Limited time offer!',
-        time: '5 hours ago',
-        read: true,
-        icon: <FaGift className="notif-icon offer-icon" />
-      }
-    ];
-  };
-
   // SEND MESSAGE API - POST /api/admin/send-message
   const sendAdminMessage = async (messageData) => {
     setSendingMessage(true);
     try {
       console.log('Sending admin message...');
-      
-      // Get admin token from storage
-      const token = localStorage.getItem('adminToken') || sessionStorage.getItem('adminToken');
-      
-      const response = await api.post('/admin/send-message', messageData, {
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-      });
+      const response = await axiosInstance.post('/admin/send-message', messageData);
 
       console.log('Message sent:', response.data);
       
@@ -269,15 +172,14 @@ const Notification = () => {
 
   // Mark as read
   const markAsRead = async (id) => {
-    setNotifications(notifications.map(notif => 
+    setNotifications(notifications.map(notif =>
       notif.id === id ? { ...notif, read: true } : notif
     ));
 
-    // API call to mark as read (if endpoint exists)
     try {
-      await api.patch(`/notifications/${id}/read`);
+      await axiosInstance.patch(`/notification/${id}/read`, {});
     } catch (err) {
-      console.log('Mark as read API failed:', err.message);
+      console.error("Mark as read API failed:", err);
     }
   };
 
@@ -285,11 +187,10 @@ const Notification = () => {
   const markAllAsRead = async () => {
     setNotifications(notifications.map(notif => ({ ...notif, read: true })));
 
-    // API call to mark all as read
     try {
-      await api.patch('/notifications/read-all');
+      await axiosInstance.patch("/notification/read-all", {});
     } catch (err) {
-      console.log('Mark all as read API failed:', err.message);
+      console.error("Mark all as read API failed:", err);
     }
   };
 
@@ -299,7 +200,7 @@ const Notification = () => {
 
     // API call to delete
     try {
-      await api.delete(`/notifications/${id}`);
+      await axiosInstance.delete(`/notification/${id}`);
     } catch (err) {
       console.log('Delete API failed:', err.message);
     }
@@ -314,7 +215,7 @@ const Notification = () => {
 
     // API call to delete multiple
     try {
-      await api.post('/notifications/delete-multiple', { ids: idsToDelete });
+      await axiosInstance.post('/notification/delete-multiple', { ids: idsToDelete });
     } catch (err) {
       console.log('Bulk delete API failed:', err.message);
     }
@@ -369,7 +270,7 @@ const Notification = () => {
       </button>
 
       {/* Admin Test Button - Remove in production */}
-      {process.env.NODE_ENV === 'development' && (
+      {import.meta.env.MODE === 'development' && (
         <button 
           className="admin-test-btn"
           onClick={sendTestMessage}
